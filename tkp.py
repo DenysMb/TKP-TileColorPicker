@@ -1,5 +1,5 @@
 import subprocess
-from utils import colorTupleToString, selectColor, setColorScheme, kwinrules, kcolorschemes, transformName, windowListToDictionary
+from utils import colorTupleToString, selectColor, setColorScheme, kwinrules, kcolorschemes, transformName, windowListToDictionary, getWindowList
 
 prefix = "TKP-"
 
@@ -8,21 +8,9 @@ subprocess.Popen(f'touch {kwinrules}'.split(), stdout=subprocess.PIPE)
 createDirectoryCommand = f'mkdir -p {kcolorschemes}'
 subprocess.Popen(createDirectoryCommand.split(), stdout=subprocess.PIPE)
 
-wmctrlCommand = ['wmctrl', '-l', '-x']
-awkCommand = ['awk', '{print $3}']
-
-wmctrlProcess = subprocess.Popen(wmctrlCommand, stdout=subprocess.PIPE)
-awkProcess = subprocess.Popen(awkCommand, stdin=wmctrlProcess.stdout, universal_newlines=True, stdout=subprocess.PIPE)
-wmctrlProcess.wait()
-
-windowList = awkProcess.stdout.read().splitlines()
+windowList = getWindowList()
 windowDictionary = windowListToDictionary(windowList)
-windowNameList = []
-
-for i in windowList:
-    windowName = i.split('.')[1].strip()
-    if (windowName != 'plasmashell'):
-        windowNameList.append(windowName)
+windowNameList = [name for name in windowDictionary if name not in ('noApplication', 'No application')]
 
 kdialogCommand = ['kdialog', '--title', 'TKP - Tile Color Picker', '--combobox', 'Select window to change title bar color', 'No application'] + windowNameList + ['--default', 'No application']
 

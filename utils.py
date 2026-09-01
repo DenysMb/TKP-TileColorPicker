@@ -2,6 +2,7 @@ import unicodedata
 import subprocess
 import colorsys
 import os
+import shutil
 
 dir = os.path.dirname(__file__)
 darkColorScheme = f"{dir}/TemplateDark.colors"
@@ -29,13 +30,24 @@ def setColorScheme(color):
         return darkColorScheme
 
 
+def kcolorchooserCommand():
+    if shutil.which('flatpak'):
+        flatpakApps = subprocess.run(
+            ['flatpak', 'list', '--app'], capture_output=True,
+            universal_newlines=True
+        ).stdout
+
+        if 'org.kde.kcolorchooser' in flatpakApps:
+            return ['flatpak', 'run', '--command=kcolorchooser', 'org.kde.kcolorchooser', '--print']
+
+    return ['kcolorchooser', '--print']
+
+
 def selectColor():
     print("Select window color from screen")
 
-    kcolorchooserCommand = 'kcolorchooser --print'
-
     hexColor = subprocess.check_output(
-        kcolorchooserCommand.split(), universal_newlines=True).strip()
+        kcolorchooserCommand(), universal_newlines=True).strip()
 
     print(f'Window color: {hexColor}')
 
@@ -46,18 +58,85 @@ def selectColor():
 
     return hexColor, rgbTuple
 
+def appDisplayName(appId):
+    if not appId:
+        return ''
+
+    name = appId.rsplit('.', 1)[-1]
+
+    return name if name[0].isupper() else name.capitalize()
+
+
+def registerApp(appId, windowList):
+    displayName = appDisplayName(appId)
+
+    if not displayName or 'plasmashell' in displayName.lower():
+        return
+
+    if displayName not in windowAppNames:
+        windowAppNames[displayName] = appId
+        windowList.append(displayName)
+
+
+def getWindowList():
+    windowAppNames.clear()
+    windowList = []
+
+    try:
+        import dbus
+    except ImportError:
+        return windowList
+
+    try:
+        bus = dbus.SessionBus()
+        runner = bus.get_object('org.kde.KWin', '/WindowsRunner')
+        matches = dbus.Interface(runner, 'org.kde.krunner1').Match('')
+    except dbus.exceptions.DBusException:
+        return windowList
+
+    seen = set()
+
+    for match in matches:
+        matchId = str(match[0])
+
+        if not matchId.startswith('0_') or matchId in seen:
+            continue
+
+        seen.add(matchId)
+        appId = str(match[2])
+
+        if not appId:
+            try:
+                uuid = matchId.split('{')[1].rstrip('}')
+                info = dbus.Interface(
+                    bus.get_object('org.kde.KWin', '/KWin'),
+                    'org.kde.KWin'
+                ).getWindowInfo(uuid)
+                appId = str(info.get('resourceClass') or info.get('resourceName') or '')
+            except (dbus.exceptions.DBusException, IndexError):
+                appId = ''
+
+        registerApp(appId, windowList)
+
+    return windowList
+
+
 def transformName(name):
     name = unicodedata.normalize('NFD', name)
     return name.upper()
+
+windowAppNames = {}
+
 
 def windowListToDictionary(list):
     windowDictionary = {
         'noApplication': 'No application',
     }
 
-    for item in list:
-        key = item.split('.')[1].strip()
-        value = ' '.join(item.split('.')).strip()
-        windowDictionary[key] = value
+    for windowName in list:
+        windowName = windowName.strip()
+
+        if windowName:
+            windowDictionary[windowName] = windowAppNames.get(windowName, '')
 
     return windowDictionary
