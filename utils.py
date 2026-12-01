@@ -3,6 +3,7 @@ import subprocess
 import colorsys
 import os
 import shutil
+import sys
 
 dir = os.path.dirname(__file__)
 darkColorScheme = f"{dir}/TemplateDark.colors"
@@ -28,6 +29,19 @@ def setColorScheme(color):
         return lightColorScheme
     else:
         return darkColorScheme
+
+
+qdbusCandidates = ('qdbus6', 'qdbus-qt6', 'qdbus')
+
+
+def reconfigureKWin():
+    qdbus = next((c for c in qdbusCandidates if shutil.which(c)), None)
+
+    if not qdbus:
+        print('qdbus not found: install qt6-tools or qt5-tools', file=sys.stderr)
+        return
+
+    subprocess.run([qdbus, 'org.kde.KWin', '/KWin', 'reconfigure'])
 
 
 def kcolorchooserCommand():

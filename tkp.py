@@ -1,5 +1,5 @@
 import subprocess
-from utils import colorTupleToString, selectColor, setColorScheme, kwinrules, kcolorschemes, transformName, windowListToDictionary, getWindowList
+from utils import colorTupleToString, selectColor, setColorScheme, kwinrules, kcolorschemes, transformName, windowListToDictionary, getWindowList, reconfigureKWin
 
 prefix = "TKP-"
 
@@ -118,17 +118,14 @@ if not isAlreadyInKwinrules:
     newRules = f'kwriteconfig6 --file {kwinrules} --group General --key rules {newRulesStr if kgroupstr else groupIndex}'
     subprocess.Popen(newRules.split(), stdout=subprocess.PIPE).wait()
 
-    qdbusCommand = f'qdbus org.kde.KWin /KWin reconfigure'
-    subprocess.Popen(qdbusCommand.split(), stdout=subprocess.PIPE).wait()
+    reconfigureKWin()
 else:
-    qdbusCommand = f'qdbus org.kde.KWin /KWin reconfigure'
-
     writeConfig("decocolor", "BreezeDark")
 
-    subprocess.Popen(qdbusCommand.split(), stdout=subprocess.PIPE).wait()
+    reconfigureKWin()
 
     subprocess.Popen('sleep 1'.split(), stdout=subprocess.PIPE).wait()
 
     writeConfig("decocolor", ruleName)
 
-    subprocess.Popen(qdbusCommand.split(), stdout=subprocess.PIPE).wait()
+    reconfigureKWin()
