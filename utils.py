@@ -45,6 +45,9 @@ def reconfigureKWin():
 
 
 def kcolorchooserCommand():
+    if shutil.which('kcolorchooser'):
+        return ['kcolorchooser', '--print']
+
     if shutil.which('flatpak'):
         flatpakApps = subprocess.run(
             ['flatpak', 'list', '--app'], capture_output=True,
@@ -54,7 +57,8 @@ def kcolorchooserCommand():
         if 'org.kde.kcolorchooser' in flatpakApps:
             return ['flatpak', 'run', '--command=kcolorchooser', 'org.kde.kcolorchooser', '--print']
 
-    return ['kcolorchooser', '--print']
+    print('kcolorchooser not found: install the package or the org.kde.kcolorchooser flatpak', file=sys.stderr)
+    sys.exit(1)
 
 
 def selectColor():
