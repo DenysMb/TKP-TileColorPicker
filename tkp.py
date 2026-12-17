@@ -1,4 +1,6 @@
+import configparser
 import subprocess
+import uuid
 from utils import colorTupleToString, selectColor, setColorScheme, kwinrules, kcolorschemes, transformName, windowListToDictionary, getWindowList, reconfigureKWin
 
 prefix = "TKP-"
@@ -69,63 +71,76 @@ for line in lines:
 
 newColorSchemeFile.close()
 
-kwinRulesFile = open(kwinrules, "r")
+kwinRulesConfig = configparser.ConfigParser(interpolation=None)
+kwinRulesConfig.optionxform = str
+kwinRulesConfig.read(kwinrules)
 
-isInGeneral = False
-isAlreadyInKwinrules = False
-groupIndex = 0
-kgroupnum = 0
-kgroupstr = ""
+def findRuleGroup(name):
+    for group in kwinRulesConfig.sections():
+        if group == 'General' or group.startswith('$'):
+            continue
+        if kwinRulesConfig.get(group, 'Description', fallback='') == name:
+            return group
+    return None
 
-for line in kwinRulesFile:
-    if "Description" in line and not isAlreadyInKwinrules:
-        groupIndex += 1
-        isAlreadyInKwinrules = ruleName in line
-    if "[General]" in line:
-        isInGeneral = True
-    if not isInGeneral:
-        continue
-    if not len(line.split()):
-        continue
-    if "count" in line.split()[0]:
-        kgroupnum = line.split('=')[1].strip()
-    if "rules" in line.split()[0]:
-        kgroupstr = line.split('=')[1].strip()
+ruleGroup = findRuleGroup(ruleName)
+isAlreadyInKwinrules = ruleGroup is not None
 
-kwinRulesFile.close()
-
-groupIndex = groupIndex + 1 if not isAlreadyInKwinrules else groupIndex
-
-def writeConfig(key, value):
-    command = ['kwriteconfig6', '--file', kwinrules, '--group', str(groupIndex), '--key', key, value]
+def writeConfig(key, value, group):
+    command = ['kwriteconfig6', '--file', kwinrules, '--group', str(group), '--key', key, value]
     subprocess.Popen(command, stdout=subprocess.PIPE).wait()
 
 if not isAlreadyInKwinrules:
+    # KWin does not renumber rule groups when rules are removed, so an index
+    # computed from the rule count can collide with an existing group and
+    # overwrite it; a UUID is always unique.
+    ruleGroup = str(uuid.uuid4())
+
     wmClassComplete = "false" if noAppSelected else "true"
     wmClassMatch = "3" if noAppSelected else "1"
 
-    writeConfig("Description", ruleName)
-    writeConfig("decocolor", ruleName)
-    writeConfig("decocolorrule", "2")
-    writeConfig("wmclass", selectedWindowClass)
-    writeConfig("wmclasscomplete", wmClassComplete)
-    writeConfig("wmclassmatch", wmClassMatch)
+    writeConfig("Description", ruleName, ruleGroup)
+    writeConfig("decocolor", ruleName, ruleGroup)
+    writeConfig("decocolorrule", "2", ruleGroup)
+    writeConfig("wmclass", selectedWindowClass, ruleGroup)
+    writeConfig("wmclasscomplete", wmClassComplete, ruleGroup)
+    writeConfig("wmclassmatch", wmClassMatch, ruleGroup)
 
-    newCount = f'kwriteconfig6 --file {kwinrules} --group General --key count {int(kgroupnum) + 1}'
-    subprocess.Popen(newCount.split(), stdout=subprocess.PIPE).wait()
+    orderStr = kwinRulesConfig.get('General', 'Order', fallback='')
+    rulesStr = kwinRulesConfig.get('General', 'rules', fallback='')
 
-    newRulesStr = f'{kgroupstr},{groupIndex}'
-    newRules = f'kwriteconfig6 --file {kwinrules} --group General --key rules {newRulesStr if kgroupstr else groupIndex}'
-    subprocess.Popen(newRules.split(), stdout=subprocess.PIPE).wait()
+    if kwinRulesConfig.has_option('General', 'Order'):
+        # KWin 6.8+ lists the rules in Order. A leftover non-empty rules key
+        # makes KWin delete every group it does not list on the next load, so
+        # merge it into Order and remove it.
+        groups = [g for g in orderStr.split(',') if g]
+        groups += [g for g in rulesStr.split(',') if g and g not in groups]
+        groups.append(ruleGroup)
+
+        writeConfig('Order', ','.join(groups), 'General')
+
+        if rulesStr:
+            deleteRules = ['kwriteconfig6', '--file', kwinrules, '--group', 'General', '--key', 'rules', '--delete']
+            subprocess.Popen(deleteRules, stdout=subprocess.PIPE).wait()
+    else:
+        # KWin 6.7 and older read count and rules. List every existing group
+        # so a KWin 6.8 migration treats this as a no-op instead of a purge.
+        groups = [g for g in rulesStr.split(',') if g]
+        groups += [g for g in kwinRulesConfig.sections()
+                   if g != 'General' and not g.startswith('$') and g not in groups]
+        groups.append(ruleGroup)
+
+        writeConfig('count', str(len(groups)), 'General')
+        writeConfig('rules', ','.join(groups), 'General')
 
     reconfigureKWin()
 else:
-    writeConfig("decocolor", "BreezeDark")
+    writeConfig("decocolor", "BreezeDark", ruleGroup)
 
     reconfigureKWin()
 
     subprocess.Popen('sleep 1'.split(), stdout=subprocess.PIPE).wait()
 
-    writeConfig("decocolor", ruleName)
+    writeConfig("decocolor", ruleName, ruleGroup)
 
     reconfigureKWin()
