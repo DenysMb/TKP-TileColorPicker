@@ -5,10 +5,9 @@ from utils import colorTupleToString, selectColor, setColorScheme, kwinrules, kc
 
 prefix = "TKP-"
 
-subprocess.Popen(f'touch {kwinrules}'.split(), stdout=subprocess.PIPE)
+subprocess.Popen(['touch', kwinrules], stdout=subprocess.PIPE)
 
-createDirectoryCommand = f'mkdir -p {kcolorschemes}'
-subprocess.Popen(createDirectoryCommand.split(), stdout=subprocess.PIPE)
+subprocess.Popen(['mkdir', '-p', kcolorschemes], stdout=subprocess.PIPE)
 
 windowList = getWindowList()
 windowDictionary = windowListToDictionary(windowList)
@@ -39,7 +38,7 @@ newColorScheme = f'{kcolorschemes}/{ruleName}.colors'
 
 colorScheme = setColorScheme(rgbTuple)
 
-subprocess.Popen(f'cp {colorScheme} {newColorScheme}'.split(),
+subprocess.Popen(['cp', colorScheme, newColorScheme],
                  stdout=subprocess.PIPE).wait()
 
 colorSchemeFile = open(newColorScheme, "r")

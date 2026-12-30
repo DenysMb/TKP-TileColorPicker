@@ -141,7 +141,9 @@ def getWindowList():
 
 def transformName(name):
     name = unicodedata.normalize('NFD', name)
-    return name.upper()
+    # the name becomes part of the color scheme file name; keep it a single
+    # token so spaces cannot break file operations or decoration lookups
+    return name.upper().replace(' ', '_')
 
 windowAppNames = {}
 
